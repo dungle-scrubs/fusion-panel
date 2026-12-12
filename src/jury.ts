@@ -527,10 +527,6 @@ export const juryDefinition: PatternDefinition = {
     if (typeof decision["mergeFallback"] === "string") {
       lines.push(`merged   fallback: unmerged tally stands`);
     }
-    const failures = decision["failures"] as { class: string; workerId: string }[] | undefined;
-    if ((failures?.length ?? 0) > 0) {
-      lines.push(`failures ${JSON.stringify(failures)}`);
-    }
     for (const risk of (decision["residualRisks"] ?? []) as {
       claimId: string;
       confidence: number;

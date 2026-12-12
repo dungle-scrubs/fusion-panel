@@ -703,6 +703,9 @@ describe("negative cases", () => {
       failures: [{ class: "provider-unavailable", workerId: "w1" }],
       survivors: 1,
     });
+    const { out } = fusionText(["status", "--run", runId]);
+    expect(out.match(/^failures +/gm)).toHaveLength(1);
+    expect(out).toContain("provider-unavailable");
   });
 
   it("abort records a failed terminal decision with the reason and keeps events", () => {
