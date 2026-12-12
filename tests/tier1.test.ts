@@ -261,6 +261,12 @@ describe("numeric boundaries", () => {
     expect(canonicalize(canonicalize("0,0,0"))).toBe(canonicalize("0,0,0"));
   });
 
+  it("does not treat a fraction or exponent as the start of a thousands group", () => {
+    for (const text of ["1.25,300, north", ".25,300", "1e2,300", "1.2e-5,300", "2e+4,300"]) {
+      expect(canonicalize(text)).toBe(text);
+    }
+  });
+
   it.each(["median", "weighted"] as const)("keeps %s within the finite vote range", (method) => {
     for (const x of [Number.MIN_VALUE, Number.MAX_VALUE, -1e308, 1e308]) {
       const vote = { value: String(x), confidence: 0.5 };
@@ -319,10 +325,16 @@ describe("numeric boundaries", () => {
       }
     }
   });
-});
 
-it("rounds an equal-weight midpoint once, in either order", () => {
-  const votes = [Number.MIN_VALUE, 0].map((value) => ({ value: String(value), confidence: 1 }));
-  expect(aggregate("weighted", votes).value).toBe(0);
-  expect(aggregate("weighted", votes.reverse()).value).toBe(0);
+  it("rounds an equal-weight midpoint once, in either order", () => {
+    const tiny = Number.MIN_VALUE;
+    for (const [left, right, confidence, expected] of [
+      [tiny, 0, 1, 0],
+      [tiny, 2 * tiny, 0.5, 2 * tiny],
+    ] as const) {
+      const votes = [left, right].map((value) => ({ value: String(value), confidence }));
+      expect(aggregate("weighted", votes).value).toBe(expected);
+      expect(aggregate("weighted", votes.reverse()).value).toBe(expected);
+    }
+  });
 });

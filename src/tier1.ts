@@ -7,6 +7,9 @@
  * tier 2 work.
  */
 
+// Exclude the suffix of a list, fraction or exponent.
+const GROUPED_INTEGER = /(?<![\d.]|\d,|\d\.?e[+-]?)\d{1,3}(?:,\d{3})+(?!,?\d)/g;
+
 /** Canonicalize claim text: NFC, whitespace, casing, number formats. */
 export function canonicalize(text: string): string {
   return text
@@ -16,7 +19,7 @@ export function canonicalize(text: string): string {
     .trim()
     .toLowerCase()
     .normalize("NFC")
-    .replace(/(?<!\d,?)\d{1,3}(?:,\d{3})+(?!,?\d)/g, (number) => number.replaceAll(",", ""))
+    .replace(GROUPED_INTEGER, (number) => number.replaceAll(",", ""))
     .replace(/(^|\s)(\d+)\.0+(?=\s|$)/g, "$1$2");
 }
 
