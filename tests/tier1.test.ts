@@ -256,6 +256,8 @@ describe("numeric boundaries", () => {
       expect(canonicalize(text)).toBe(text);
     }
     expect(canonicalize("1,234,567.00 items")).toBe("1234567 items");
+    expect(canonicalize("1,000, including fees")).toBe("1000, including fees");
+    expect(canonicalize("cost,1,000")).toBe("cost,1000");
     expect(canonicalize(canonicalize("0,0,0"))).toBe(canonicalize("0,0,0"));
   });
 
@@ -278,6 +280,44 @@ describe("numeric boundaries", () => {
       { value: "1", confidence: 0 },
     ]);
     expect(result.value).toBe(0);
+  });
+
+  it("rounds the final weighted mean once even after cancellation", () => {
+    const vote = (value: number, confidence = 1) => ({ value: String(value), confidence });
+    const large = 1.75 * 2 ** 1023;
+    const tiny = Number.MIN_VALUE;
+    for (const votes of [
+      [vote(large, 0.5), vote(-large / 2)],
+      [vote(large), vote(large), vote(-large), vote(-large)],
+    ]) {
+      expect(aggregate("weighted", votes).value).toBe(0);
+    }
+    for (const values of [
+      [tiny, 0, tiny],
+      [tiny, tiny, 0],
+      [0, tiny, tiny],
+    ]) {
+      expect(
+        aggregate(
+          "weighted",
+          values.map((x) => vote(x)),
+        ).value,
+      ).toBe(tiny);
+    }
+  });
+
+  it("keeps a tiny confidence when the vote makes its contribution representable", () => {
+    const zero = { value: "0", confidence: 1 };
+    for (const confidence of [Number.MIN_VALUE, 3 * Number.MIN_VALUE]) {
+      const large = { value: "1e308", confidence };
+      const expected = (1e308 * confidence) / 2;
+      for (const votes of [
+        [zero, zero, large],
+        [large, zero, zero],
+      ]) {
+        expect(aggregate("weighted", votes).value).toBe(expected);
+      }
+    }
   });
 });
 

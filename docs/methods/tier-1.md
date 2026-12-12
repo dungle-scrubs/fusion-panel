@@ -28,6 +28,8 @@ it unchanged. Semantic grouping belongs to tier 2.
 Plurality counts each value once per vote and breaks ties by first appearance.
 Median and weighted mean require finite numeric values and confidence in
 [0, 1]. Weighted mean ignores zero weights and requires positive total weight.
+Fusion sums weighted products exactly for the parsed numbers and rounds
+the mean once to the nearest representable value. Ties round to even.
 Identical votes retain their value even near the limits of finite numbers.
 
 ## Scoring

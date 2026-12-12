@@ -16,7 +16,7 @@ export function canonicalize(text: string): string {
     .trim()
     .toLowerCase()
     .normalize("NFC")
-    .replace(/(?<![\d,])\d{1,3}(?:,\d{3})+(?![\d,])/g, (number) => number.replaceAll(",", ""))
+    .replace(/(?<!\d,?)\d{1,3}(?:,\d{3})+(?!,?\d)/g, (number) => number.replaceAll(",", ""))
     .replace(/(^|\s)(\d+)\.0+(?=\s|$)/g, "$1$2");
 }
 
@@ -76,13 +76,32 @@ function midpoint(left: number, right: number): number {
   return Number.isFinite(sum) ? sum / 2 : left / 2 + right / 2;
 }
 
-// Interpolate from the heavier side. Compute the smaller fraction directly
-// and use separate products only when the distance overflows.
-function interpolate(base: number, other: number, fraction: number): number {
-  const delta = other - base;
-  return Number.isFinite(delta)
-    ? base + fraction * delta
-    : (1 - fraction) * base + fraction * other;
+// Every finite binary64 number is an integer multiple of Number.MIN_VALUE.
+// Decode that integer so products and cancellation are exact at both extremes.
+function units(value: number, view: DataView): bigint {
+  view.setFloat64(0, Math.abs(value));
+  const bits = view.getBigUint64(0);
+  const exponent = bits >> 52n;
+  const implicitBit = 1n << 52n;
+  const fraction = bits & (implicitBit - 1n);
+  const magnitude = exponent === 0n ? fraction : (implicitBit | fraction) << (exponent - 1n);
+  return value < 0 ? -magnitude : magnitude;
+}
+
+// The quotient is still in units of Number.MIN_VALUE. Keep 53 significant
+// bits for normal numbers and round once to nearest, breaking ties to even.
+function roundedMean(sum: bigint, weights: bigint): number {
+  const magnitude = sum < 0n ? -sum : sum;
+  const width = (magnitude / weights).toString(2).length;
+  const shift = Math.max(0, width - 53);
+  const divisor = weights << BigInt(shift);
+  let significand = magnitude / divisor;
+  const twiceRemainder = 2n * (magnitude % divisor);
+  if (twiceRemainder > divisor || (twiceRemainder === divisor && significand % 2n === 1n)) {
+    significand += 1n;
+  }
+  const result = Number(significand) * 2 ** (shift - 1074);
+  return sum < 0n ? -result : result;
 }
 
 /**
@@ -133,24 +152,24 @@ export function aggregate(
     const sorted = numeric.map((v) => v.value).sort((a, b) => a - b);
     return { detail: { votes: votes.length }, method, value: medianOf(sorted) };
   }
+  const view = new DataView(new ArrayBuffer(8));
+  let weightedSum = 0n;
+  let weights = 0n;
   let weightSum = 0;
-  let mean = 0;
   for (const { value, confidence } of numeric) {
-    if (confidence === 0) continue;
-    const total = weightSum + confidence;
-    if (weightSum > confidence) {
-      mean = interpolate(mean, value, confidence / total);
-    } else if (weightSum === confidence) {
-      mean = midpoint(mean, value);
-    } else {
-      mean = interpolate(value, mean, weightSum / total);
-    }
-    weightSum = total;
+    const weight = units(confidence, view);
+    weightedSum += units(value, view) * weight;
+    weights += weight;
+    weightSum += confidence;
   }
-  if (weightSum === 0) {
+  if (weights === 0n) {
     throw new Error("aggregate weighted requires non-zero total confidence");
   }
-  return { detail: { votes: votes.length, weightSum }, method, value: mean };
+  return {
+    detail: { votes: votes.length, weightSum },
+    method,
+    value: roundedMean(weightedSum, weights),
+  };
 }
 
 /**
