@@ -36,11 +36,16 @@ Isolation between analysts is caller-enforced.
    must be `confirms` or `contradicts`; the generic schema's `new` and
    `duplicates` values are not consistency judgments for this role.
    Violations return E201 and leave the job pending for correction.
-4. Classification:
-   - **diagnostic** - evidence bearing on a proper subset of hypotheses
-     (it supports some over the rest, or counts against one)
-   - **consistent-with-all** - evidence confirming every hypothesis
-     (cannot distinguish anything; weak)
+4. Classification reads the matrix cells, never the claims' own dependency
+   lists - only a bidirectional cell links an evidence item to a hypothesis.
+   Evidence with no linked cell lands in neither list, and classification
+   needs at least two hypotheses.
+   - **diagnostic** - evidence with linked cells bearing on a proper subset
+     of the hypotheses (it confirms a subset, or counts against one or
+     more of them)
+   - **consistent-with-all** - evidence whose linked cells cover every
+     hypothesis and are all consistent (it confirms every hypothesis,
+     cannot distinguish anything; weak)
    - evidence contradicting every hypothesis equally discriminates nothing
      and lands in neither list
 5. **Least-disconfirmed** hypothesis: fewest inconsistent cells, ties

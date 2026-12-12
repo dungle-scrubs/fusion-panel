@@ -86,17 +86,9 @@ function dependenciesOf(claim: Record<string, unknown>): readonly string[] {
  * Mechanical ACH fusion. Matrix cell (hypothesis, evidence) is consistent
  * or inconsistent when the evidence links the hypothesis via dependencies
  * with novelty confirms/contradicts AND the hypothesis cites the evidence
- * back; otherwise unlinked. ACH strictness at the pattern stage: a
- * hypothesis with no evidence dependencies and an evidence claim with no
- * hypothesis links are rejected with reasons (the check is on empty
- * dependency arrays, not on whether the links resolve). Evidence is consistent-
- * with-all when it confirms every hypothesis (>= 2 required); it is
- * diagnostic when it bears on a proper subset of hypotheses - either
- * confirming a subset (supports them over the rest) or contradicting
- * one (eliminates it). Evidence that contradicts every hypothesis
- * equally discriminates nothing and lands in neither list. The
- * least-disconfirmed hypothesis has the fewest inconsistent cells
- * (ties break toward more consistent cells, then first-seen order).
+ * back. The same linked cells determine evidence coverage and the
+ * least-disconfirmed hypothesis. A tie favors more consistent cells,
+ * then the first hypothesis in definition order.
  */
 export function achFuse(accepted: readonly AcceptedClaim[]): AchDecision {
   const hypotheses: { claim: Record<string, unknown>; workerId: string }[] = [];
@@ -126,6 +118,7 @@ export function achFuse(accepted: readonly AcceptedClaim[]): AchDecision {
 
   const hypothesisIds = hypotheses.map((h) => claimIdOf(h.claim));
   const matrix: MatrixCell[] = [];
+  const coverage = new Map<string, number>();
   for (const hyp of hypotheses) {
     const hypId = claimIdOf(hyp.claim);
     const cites = new Set(dependenciesOf(hyp.claim));
@@ -136,6 +129,7 @@ export function achFuse(accepted: readonly AcceptedClaim[]): AchDecision {
       let consistency: MatrixCell["consistency"] = "unlinked";
       if (links.includes(hypId) && cites.has(evId)) {
         consistency = novelty === "contradicts" ? "inconsistent" : "consistent";
+        coverage.set(evId, (coverage.get(evId) ?? 0) + 1);
       }
       matrix.push({ consistency, evidenceId: evId, hypothesisId: hypId });
     }
@@ -145,17 +139,12 @@ export function achFuse(accepted: readonly AcceptedClaim[]): AchDecision {
   const consistentWithAll: string[] = [];
   for (const ev of evidence) {
     const evId = claimIdOf(ev.claim);
-    const linked = dependenciesOf(ev.claim).filter((h) => hypothesisIds.includes(h));
-    const novelty = String(ev.claim["novelty"] ?? "");
-    if (hypothesisIds.length < 2 || linked.length === 0) {
-      continue;
-    }
-    if (linked.length === hypothesisIds.length) {
-      if (novelty !== "contradicts") {
-        consistentWithAll.push(evId);
-      }
-    } else {
+    const linked = coverage.get(evId) ?? 0;
+    if (hypothesisIds.length < 2 || linked === 0) continue;
+    if (linked < hypothesisIds.length) {
       diagnosticEvidence.push(evId);
+    } else if (ev.claim.novelty === "confirms") {
+      consistentWithAll.push(evId);
     }
   }
 
