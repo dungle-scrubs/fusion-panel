@@ -1487,4 +1487,30 @@ describe("decision and input regressions", () => {
       expect(result.body.runId).toBeUndefined();
     },
   );
+
+  it("reports the physical JSONL line after a blank line", () => {
+    const result = fusionJson(["validate"], `${JSON.stringify(answerClaim("ok"))}\n\n{`);
+    expect(result.body.errors).toEqual([{ code: "E104", detail: "line 3: not valid JSON" }]);
+  });
+
+  it("identifies malformed nested citations instead of silently discarding them", () => {
+    for (const documents of [[null], [{ citedBy: [null] }], [{ citedBy: [{}] }]]) {
+      const result = fusionJson(["evidence"], JSON.stringify({ documents }));
+      expect(result.body.errors?.[0]?.detail).toContain("documents[0]");
+    }
+  });
+
+  it("records both command events for the caller guide", () => {
+    const result = fusionText(["skill"]);
+    expect(result.code).toBe(0);
+    expect(result.out).toContain("caller-reported");
+    const records = readFileSync(join(root, ".fusion", "commands.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(records.map((r) => [r.command, r.event])).toEqual([
+      ["skill", "start"],
+      ["skill", "end"],
+    ]);
+  });
 });

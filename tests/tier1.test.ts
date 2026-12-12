@@ -249,3 +249,40 @@ describe("evidenceFromCitations", () => {
     expect(() => evidenceFromCitations({})).toThrow("documents array");
   });
 });
+
+describe("numeric boundaries", () => {
+  it("preserves lists and removes only complete thousands separators", () => {
+    for (const text of ["1,2", "1,2,3", "1,2,300", "1,00,000", "1,000,2"]) {
+      expect(canonicalize(text)).toBe(text);
+    }
+    expect(canonicalize("1,234,567.00 items")).toBe("1234567 items");
+    expect(canonicalize(canonicalize("0,0,0"))).toBe(canonicalize("0,0,0"));
+  });
+
+  it.each(["median", "weighted"] as const)("keeps %s within the finite vote range", (method) => {
+    for (const x of [Number.MIN_VALUE, Number.MAX_VALUE, -1e308, 1e308]) {
+      const vote = { value: String(x), confidence: 0.5 };
+      expect(aggregate(method, [vote, vote]).value).toBe(x);
+    }
+    const result = aggregate(method, [
+      { value: "1e308", confidence: 1 },
+      { value: "1.2e308", confidence: 1 },
+    ]);
+    expect(Number(result.value) / 1e308).toBeCloseTo(1.1, 14);
+  });
+
+  it("keeps opposite extremes finite and ignores zero weight", () => {
+    const result = aggregate("weighted", [
+      { value: "1e308", confidence: 1 },
+      { value: "-1e308", confidence: 1 },
+      { value: "1", confidence: 0 },
+    ]);
+    expect(result.value).toBe(0);
+  });
+});
+
+it("rounds an equal-weight midpoint once, in either order", () => {
+  const votes = [Number.MIN_VALUE, 0].map((value) => ({ value: String(value), confidence: 1 }));
+  expect(aggregate("weighted", votes).value).toBe(0);
+  expect(aggregate("weighted", votes.reverse()).value).toBe(0);
+});

@@ -58,9 +58,9 @@ import { SKILL_TEXT } from "./skill";
 import {
   type AggregateMethod,
   aggregate,
-  type DrCitations,
   evidenceFromCitations,
   normalizeClaims,
+  parseCitationsExport,
   scoreForecasts,
 } from "./tier1";
 
@@ -283,8 +283,8 @@ program
           ]),
         };
       }
-      const lines = text.split("\n").filter((line) => line.trim().length > 0);
-      if (lines.length === 0) {
+      const lines = text.split("\n");
+      if (text.trim().length === 0) {
         return {
           envelope: envelopeFail(run, "input", [{ code: "E302", detail: "no claims on input" }]),
         };
@@ -292,6 +292,7 @@ program
       const errors: EnvelopeError[] = [];
       const verdicts: Record<string, unknown>[] = [];
       lines.forEach((line, index) => {
+        if (line.trim().length === 0) return;
         let parsed: unknown;
         try {
           parsed = JSON.parse(line) as unknown;
@@ -397,26 +398,6 @@ program
       return { lines: [JSON.stringify(result)], result };
     });
   });
-
-function parseCitationsExport(text: string): DrCitations {
-  const parsed: unknown = JSON.parse(text) as unknown;
-  const root =
-    typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  const data =
-    typeof root["data"] === "object" && root["data"] !== null
-      ? (root["data"] as Record<string, unknown>)
-      : {};
-  const citations =
-    typeof data["citations"] === "object" && data["citations"] !== null
-      ? (data["citations"] as Record<string, unknown>)
-      : root;
-  return {
-    ...(Array.isArray(citations["documents"]) ? { documents: citations["documents"] } : {}),
-    ...(Array.isArray(citations["unfetched"]) ? { unfetched: citations["unfetched"] } : {}),
-  };
-}
 
 program
   .command("score")
@@ -732,8 +713,11 @@ program
 program
   .command("skill")
   .description("Print the complete caller-agent instructions to stdout.")
-  .action(() => {
-    stdout.write(SKILL_TEXT);
+  .action(async () => {
+    await runCommand("skill", false, async (run) => ({
+      envelope: envelopeOk(run),
+      payload: { lines: [SKILL_TEXT.trimEnd()] },
+    }));
   });
 
 ownParserErrors(program);
