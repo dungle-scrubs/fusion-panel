@@ -66,6 +66,10 @@ export function isLegalTransition(from: RunStage, to: RunStage): boolean {
   return nextStages(from).includes(to);
 }
 
+export function isValidTimeout(seconds: number): boolean {
+  return Number.isFinite(seconds) && seconds > 0;
+}
+
 export interface WorkerConfig {
   /** Worker id within the run, e.g. w1. */
   readonly workerId: string;
@@ -190,7 +194,7 @@ export function checkRegistration(reg: RunRegistration): void {
     if (worker.prompt.trim().length === 0) {
       throw new Error(`worker ${worker.workerId} requires a non-empty prompt`);
     }
-    if (!(worker.timeoutSec > 0)) {
+    if (!isValidTimeout(worker.timeoutSec)) {
       throw new Error(`worker ${worker.workerId} requires a positive timeoutSec`);
     }
   }

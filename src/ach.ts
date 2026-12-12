@@ -16,6 +16,7 @@ import {
   resolveEvidence,
   resolveRoster,
 } from "./pattern";
+import { isValidTimeout } from "./run";
 
 export const ACH_MIN_WORKERS = 2;
 export const ACH_DEFAULT_WORKERS = 3;
@@ -225,7 +226,7 @@ export const achDefinition: PatternDefinition = {
       return { error: `--workers must be an integer >= ${ACH_MIN_WORKERS}` };
     }
     const timeout = Number(options["timeout"] ?? 300);
-    if (!(timeout > 0)) {
+    if (!isValidTimeout(timeout)) {
       return { error: "--timeout must be positive seconds" };
     }
     const rostered = resolveRoster(options, workers);

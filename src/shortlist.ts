@@ -10,6 +10,7 @@ import {
   ROSTER_OPTION,
   resolveRoster,
 } from "./pattern";
+import { isValidTimeout } from "./run";
 import { canonicalize } from "./tier1";
 
 export const SHORTLIST_MIN_WORKERS = 2;
@@ -271,7 +272,7 @@ export const shortlistDefinition: PatternDefinition = {
       return { error: `--judges must be an integer >= ${SHORTLIST_MIN_WORKERS}` };
     }
     const timeout = Number(options["timeout"] ?? 300);
-    if (!(timeout > 0)) {
+    if (!isValidTimeout(timeout)) {
       return { error: "--timeout must be positive seconds" };
     }
     const rostered = resolveRoster(options, generators + judges);

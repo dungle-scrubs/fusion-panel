@@ -10,6 +10,7 @@ import {
   ROSTER_OPTION,
   resolveRoster,
 } from "./pattern";
+import { isValidTimeout } from "./run";
 import { canonicalize } from "./tier1";
 
 export const DELPHI_MIN_WORKERS = 2;
@@ -245,7 +246,7 @@ export const delphiDefinition: PatternDefinition = {
       return { error: `--workers must be an integer >= ${DELPHI_MIN_WORKERS}` };
     }
     const timeout = Number(options["timeout"] ?? 300);
-    if (!(timeout > 0)) {
+    if (!isValidTimeout(timeout)) {
       return { error: "--timeout must be positive seconds" };
     }
     const rostered = resolveRoster(options, workers);

@@ -1418,3 +1418,20 @@ describe("tier-1 envelopes", () => {
     ]);
   });
 });
+
+describe("decision and input regressions", () => {
+  it.each(["jury", "delphi", "ach", "red-blue", "gonogo", "shortlist"])(
+    "rejects nonfinite %s timeouts before registration",
+    (method) => {
+      const required =
+        method === "red-blue"
+          ? ["--burden", "enough"]
+          : method === "shortlist"
+            ? ["--rubric", "clear"]
+            : [];
+      const result = fusionJson([method, "--task", "choose", "--timeout", "Infinity", ...required]);
+      expect(result.body.errors?.[0]?.code).toBe("E102");
+      expect(result.body.runId).toBeUndefined();
+    },
+  );
+});

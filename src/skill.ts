@@ -94,7 +94,8 @@ Tier 2 (pattern runs - fusion owns the method, you own the delegation):
   fusion delphi --task <t> [--workers N] [--vocabulary a,b] [--json]
   fusion ach --task <t> [--workers N] [--evidence f] [--json]
     All methods accept --harness, --model, --roster and --timeout as
-    advisory hints. Repeat --roster once per worker when using it.
+    advisory hints. Use finite positive seconds for --timeout. Repeat
+    --roster once per worker when using it.
     Jury uses one answer per juror and plurality. Delphi uses one answer
     per worker in each of two rounds, with the same vocabulary in both.
     Go/no-go positions use requested_action: accept=GO, test=GO WITH

@@ -15,6 +15,7 @@ import {
   resolveRoster,
 } from "./pattern";
 import type { WorkerConfig } from "./run";
+import { isValidTimeout } from "./run";
 
 export interface RedBlueOptions {
   readonly burden: string;
@@ -266,7 +267,7 @@ export const redblueDefinition: PatternDefinition = {
       return { error: "--task and --burden must be non-empty" };
     }
     const timeout = Number(options["timeout"] ?? 300);
-    if (!(timeout > 0)) {
+    if (!isValidTimeout(timeout)) {
       return { error: "--timeout must be positive seconds" };
     }
     const harness = String(options["harness"] ?? DEFAULT_HARNESS_HINT);

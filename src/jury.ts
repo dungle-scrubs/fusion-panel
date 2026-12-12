@@ -18,6 +18,7 @@ import {
   ROSTER_OPTION,
   resolveRoster,
 } from "./pattern";
+import { isValidTimeout } from "./run";
 import { canonicalize } from "./tier1";
 
 export const JURY_MIN_WORKERS = 2;
@@ -368,7 +369,7 @@ export const juryDefinition: PatternDefinition = {
       return { error: workers };
     }
     const timeout = Number(options["timeout"] ?? 180);
-    if (!(timeout > 0)) {
+    if (!isValidTimeout(timeout)) {
       return { error: "--timeout must be positive seconds" };
     }
     const rostered = resolveRoster(options, workers);
