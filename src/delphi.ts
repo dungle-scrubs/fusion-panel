@@ -275,12 +275,19 @@ export const delphiDefinition: PatternDefinition = {
     };
     return {
       fuse: vocabulary === undefined ? delphiFuse : (accepted) => delphiFuse(accepted, vocabulary),
-      validateSubmission(_job, claims) {
+      validateSubmission(job, claims) {
         const errors = checkRoleClaims(claims, {
           kinds: ["answer"],
           count: { min: 1, max: 1 },
           actions: { required: false },
         });
+        if (job.stage === "challenge") {
+          for (const claim of claims) {
+            if (claim.novelty !== "confirms" && claim.novelty !== "new") {
+              errors.push(`${String(claim.claim_id)}: round-2 novelty must be confirms|new`);
+            }
+          }
+        }
         if (vocabulary !== undefined) {
           const allowed = new Set(vocabulary.map(canonicalize));
           for (const claim of claims) {

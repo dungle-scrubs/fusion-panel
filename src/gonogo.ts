@@ -93,7 +93,7 @@ export function gonogoFuse(accepted: readonly AcceptedClaim[]): FusedOutput & {
       decision: verdict,
       diversity: diversityCounts(accepted.map((a) => a.claim)),
       pattern: "gonogo",
-      positions: positions.map((p) => ({ ...p, workerId: p.workerId })),
+      positions,
       rejectedOptions: [],
       residualRisks: [],
       reviewers: positions.length,

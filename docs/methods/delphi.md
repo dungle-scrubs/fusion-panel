@@ -30,7 +30,8 @@ caller-enforced.
    the other panelists' identities and models. It revises or keeps its
    position, with `novelty` stating which (`confirms` = kept, `new` =
    revised). A worker that failed round 1 has no position to revise and
-   gets no round-2 job.
+   gets no round-2 job. A missing round-2 `novelty` or any value other than
+   `confirms` or `new` returns E201 and leaves the revision pending.
 3. Mechanical fusion, tier 1 canonicalization throughout:
    - **convergence** - duplicate rate within round 2: did wording-level
      groups collapse toward agreement?

@@ -133,38 +133,29 @@ export function juryClustersFromMerge(
   if (mergeClaims.length === 0 || listing.length === 0) {
     return null;
   }
-  const canonicalOf = new Map(listing.map((entry) => [entry.id, entry.canonical]));
-  const clusters: JuryCluster[] = [];
-  const covered = new Set<string>();
+  const owner = new Map<string, Record<string, unknown>>();
   for (const raw of mergeClaims) {
-    if (raw["kind"] !== "answer") {
-      continue;
+    if (raw.kind !== "answer" || !Array.isArray(raw.dependencies)) continue;
+    for (const dep of raw.dependencies) {
+      if (!owner.has(dep)) owner.set(dep, raw);
     }
-    const deps = raw["dependencies"];
-    if (!Array.isArray(deps)) {
-      continue;
-    }
-    const members: string[] = [];
-    for (const dep of deps) {
-      const id = String(dep);
-      const canonical = canonicalOf.get(id);
-      if (canonical === undefined || covered.has(id)) {
-        continue;
-      }
-      covered.add(id);
-      members.push(canonical);
-    }
-    if (members.length === 0) {
-      continue;
-    }
-    clusters.push({ label: String(raw["claim"] ?? members[0]), members });
   }
+
+  // Only juror order decides a tie. Neither cluster nor dependency order is a vote.
+  const clusters = new Map<Record<string, unknown>, { label: string; members: string[] }>();
   for (const entry of listing) {
-    if (!covered.has(entry.id)) {
-      clusters.push({ label: entry.canonical, members: [entry.canonical] });
+    const cluster = owner.get(entry.id) ?? {};
+    const existing = clusters.get(cluster);
+    if (existing) {
+      existing.members.push(entry.canonical);
+    } else {
+      clusters.set(cluster, {
+        label: String(cluster.claim ?? entry.canonical),
+        members: [entry.canonical],
+      });
     }
   }
-  return clusters.length === 0 ? null : { clusters };
+  return { clusters: [...clusters.values()] };
 }
 
 export interface JuryGroup {

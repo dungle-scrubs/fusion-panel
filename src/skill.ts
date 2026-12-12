@@ -98,10 +98,13 @@ Tier 2 (pattern runs - fusion owns the method, you own the delegation):
     --roster once per worker when using it.
     Jury uses one answer per juror and plurality. Delphi uses one answer
     per worker in each of two rounds, with the same vocabulary in both.
+    Round 2 requires novelty confirms (kept) or new (revised).
     Go/no-go positions use requested_action: accept=GO, test=GO WITH
     CONSTRAINT, escalate=NO-GO, abstain=NO-GO unverifiable; any NO-GO
     blocks. The action is required; missing action is E201, not an
     invented abstention. Use explicit abstain when you cannot verify.
+    A failed reviewer casts no vote. Check failures and the reviewer
+    count before relying on GO.
     Red-blue roles submit claims, objections, evidence rulings, then
     an answer assessment. Umpire accept sustains an objection; revise
     overrules it; test is inconclusive. Umpire and judge share a wave,

@@ -535,11 +535,7 @@ function pendingLines(view: RunView): readonly string[] {
 
 function terminalLines(view: RunView): readonly string[] {
   const decision = view.decision ?? {};
-  const lines = [
-    `run      ${view.runId} (${view.runDir})`,
-    `status   ${view.status}`,
-    `cause    ${String(decision["cause"] ?? "(none)")}`,
-  ];
+  const lines = [`status   ${view.status}`, `cause    ${String(decision["cause"] ?? "(none)")}`];
   if (typeof decision["reason"] === "string") {
     lines.push(`reason   ${decision["reason"]}`);
   }
@@ -556,13 +552,14 @@ function terminalLines(view: RunView): readonly string[] {
       }),
     );
   } else {
-    const failures = decision["failures"] as { class: string; workerId: string }[] | undefined;
-    if ((failures?.length ?? 0) > 0) {
-      lines.push(`failures ${JSON.stringify(failures)}`);
-    }
+    lines.unshift(`run      ${view.runId} (${view.runDir})`);
     if (typeof decision["note"] === "string") {
       lines.push(`note     ${decision["note"]}`);
     }
+  }
+  const failures = decision.failures;
+  if (Array.isArray(failures) && failures.length > 0) {
+    lines.push(`failures ${JSON.stringify(failures)}`);
   }
   lines.push(`isolation ${PROVENANCE_LIMITS.isolation}`, `identity  ${PROVENANCE_LIMITS.identity}`);
   return lines;
