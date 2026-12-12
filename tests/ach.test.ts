@@ -97,6 +97,57 @@ describe("achFuse", () => {
     expect(result.decision.diagnosticEvidence).toEqual(["C4"]);
   });
 
+  it("classifies from bidirectional cells only: a one-way link is diagnostic, not consistent-with-all", () => {
+    const result = achFuse([
+      claim("w1", { ...H1, dependencies: ["C3", "C4"] }),
+      claim("w1", { ...H2, dependencies: ["C4"] }),
+      claim("w1", { ...E_BOTH, novelty: "confirms" }),
+      claim("w2", { ...E_CONTRADICTS_BOTH, novelty: "confirms" }),
+      claim("w2", {
+        claim: "evidence nobody cites back",
+        claim_id: "C6",
+        dependencies: ["C2"],
+        kind: "evidence",
+        novelty: "confirms",
+      }),
+    ]);
+    // C2 does not cite C3, so C3 bears on C1 alone: diagnostic, not consistent-with-all.
+    // C6 has no bidirectional cell at all: neither list.
+    expect(result.decision.consistentWithAll).toEqual(["C4"]);
+    expect(result.decision.diagnosticEvidence).toEqual(["C3"]);
+  });
+
+  it("classifies symmetric confirms covering every hypothesis as consistent-with-all", () => {
+    const result = achFuse([
+      claim("w1", H1),
+      claim("w1", H2),
+      claim("w1", { ...E_BOTH, novelty: "confirms" }),
+      claim("w2", { ...E_CONTRADICTS_BOTH, novelty: "confirms" }),
+    ]);
+    expect(result.decision.consistentWithAll).toEqual(["C3", "C4"]);
+    expect(result.decision.diagnosticEvidence).toEqual([]);
+  });
+
+  it("one-way contradicts is diagnostic; symmetric contradicts-everything lands in neither list", () => {
+    const oneWay = achFuse([
+      claim("w1", { ...H1, dependencies: ["C3", "C4"] }),
+      claim("w1", { ...H2, dependencies: ["C4"] }),
+      claim("w1", { ...E_BOTH, novelty: "contradicts" }),
+      claim("w2", { ...E_CONTRADICTS_BOTH, novelty: "confirms" }),
+    ]);
+    expect(oneWay.decision.diagnosticEvidence).toEqual(["C3"]);
+    expect(oneWay.decision.consistentWithAll).toEqual(["C4"]);
+
+    const symmetric = achFuse([
+      claim("w1", H1),
+      claim("w1", H2),
+      claim("w1", { ...E_BOTH, novelty: "contradicts" }),
+      claim("w2", { ...E_CONTRADICTS_BOTH, novelty: "confirms" }),
+    ]);
+    expect(symmetric.decision.diagnosticEvidence).toEqual([]);
+    expect(symmetric.decision.consistentWithAll).toEqual(["C4"]);
+  });
+
   it("picks the least-disconfirmed hypothesis and carries its falsifier", () => {
     const result = achFuse([
       claim("w1", H1),

@@ -23,6 +23,12 @@ $ fusion jury --task "Is this migration plan sound?" --workers 3 --json | jq '{r
 
 ## Install
 
+Before upgrading, finish pending runs with the version that issued their
+jobs. Changes to number grouping can change which answers a jury merge
+or shortlist judge must cover. If a pending job reports a missing target
+after an upgrade, submit it with the original version in the same working
+directory, or abort the run and start a new one. Keep completed records.
+
 Requires Node 22+. Fusion does not require `hcn`. A calling harness with shell
 access executes the worker jobs through its own tools.
 

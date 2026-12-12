@@ -10,6 +10,7 @@ import {
   ROSTER_OPTION,
   resolveRoster,
 } from "./pattern";
+import { isValidTimeout } from "./run";
 import { canonicalize } from "./tier1";
 
 export const SHORTLIST_MIN_WORKERS = 2;
@@ -98,7 +99,8 @@ export function optionRepresentatives(
  * judge counts at most once per option, whichever copy it cited. An
  * option advances when accepts are the strict majority of its verdicts;
  * the shortlist ranks by accepts, then mean confidence, then first-seen.
- * Options with no verdicts are flagged unscored rather than dropped.
+ * Options without verdicts remain unscored. A split decision can
+ * drop an option even when no single rejection reason has a majority.
  */
 export function shortlistFuse(accepted: readonly AcceptedClaim[]): FusedOutput & {
   decision: Record<string, unknown>;
@@ -220,10 +222,12 @@ export function shortlistFuse(accepted: readonly AcceptedClaim[]): FusedOutput &
     }
     if (raw.accepts > total / 2) {
       shortlist.push({ canonical, tally });
+    } else if (raw.abstains > total / 2) {
+      dropped.push({ canonical, reason: "dropped (abstain majority)", tally });
     } else {
       const dominant =
         raw.abstains >= raw.escalates && raw.abstains >= raw.revises
-          ? "dropped (abstain majority)"
+          ? "dropped (no accept majority)"
           : raw.escalates >= raw.revises
             ? "escalated to human"
             : "needs revision";
@@ -271,7 +275,7 @@ export const shortlistDefinition: PatternDefinition = {
       return { error: `--judges must be an integer >= ${SHORTLIST_MIN_WORKERS}` };
     }
     const timeout = Number(options["timeout"] ?? 300);
-    if (!(timeout > 0)) {
+    if (!isValidTimeout(timeout)) {
       return { error: "--timeout must be positive seconds" };
     }
     const rostered = resolveRoster(options, generators + judges);

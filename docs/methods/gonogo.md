@@ -34,6 +34,11 @@ isolation is caller-enforced.
    outvoting.** Verdict otherwise: GO WITH CONSTRAINT when any reviewer
    named a constraint (all constraints carry into the record), else GO.
 
+A reported failure contributes no vote. One acceptance and one timeout can
+therefore produce GO. An explicit abstention blocks. If every reviewer
+fails, the run fails. Check `failures` and `reviewers` before relying on GO
+when your release policy requires a minimum number of reviews.
+
 ## What the decision record carries
 
 `decision` (the verdict), `vetoRule`, `blockingConcerns` (each block with

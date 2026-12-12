@@ -37,6 +37,9 @@ caller-enforced.
      twice-filed option earns no extra accepts
    - an option **advances only on a strict majority of accepts** - a tie
      is not a majority
+   - `dropped (abstain majority)` requires more than half the verdicts
+     to be abstentions. If abstentions lead or tie the other reasons
+     without a majority, the record says `dropped (no accept majority)`
    - the shortlist ranks by accepts, then mean judge confidence, then
      first-seen
    - if no judge supplies a usable result, options are flagged `unscored`
@@ -46,7 +49,7 @@ caller-enforced.
 
 `decision` (top-ranked option), `shortlist` (each advanced option with its
 full tally and every judge note), `dropped` (each with its dominant
-reason), `unscored`, `residualRisks`. When every judge job fails, the run
+non-accept reason), `unscored`, `residualRisks`. When every judge job fails, the run
 still completes with `decision` null and every option under `unscored`.
 
 ## Guarantees and limits

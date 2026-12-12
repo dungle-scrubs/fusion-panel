@@ -18,6 +18,7 @@ import {
   ROSTER_OPTION,
   resolveRoster,
 } from "./pattern";
+import { isValidTimeout } from "./run";
 import { canonicalize } from "./tier1";
 
 export const JURY_MIN_WORKERS = 2;
@@ -132,38 +133,29 @@ export function juryClustersFromMerge(
   if (mergeClaims.length === 0 || listing.length === 0) {
     return null;
   }
-  const canonicalOf = new Map(listing.map((entry) => [entry.id, entry.canonical]));
-  const clusters: JuryCluster[] = [];
-  const covered = new Set<string>();
+  const owner = new Map<string, Record<string, unknown>>();
   for (const raw of mergeClaims) {
-    if (raw["kind"] !== "answer") {
-      continue;
+    if (raw.kind !== "answer" || !Array.isArray(raw.dependencies)) continue;
+    for (const dep of raw.dependencies) {
+      if (!owner.has(dep)) owner.set(dep, raw);
     }
-    const deps = raw["dependencies"];
-    if (!Array.isArray(deps)) {
-      continue;
-    }
-    const members: string[] = [];
-    for (const dep of deps) {
-      const id = String(dep);
-      const canonical = canonicalOf.get(id);
-      if (canonical === undefined || covered.has(id)) {
-        continue;
-      }
-      covered.add(id);
-      members.push(canonical);
-    }
-    if (members.length === 0) {
-      continue;
-    }
-    clusters.push({ label: String(raw["claim"] ?? members[0]), members });
   }
+
+  // Only juror order decides a tie. Neither cluster nor dependency order is a vote.
+  const clusters = new Map<Record<string, unknown>, { label: string; members: string[] }>();
   for (const entry of listing) {
-    if (!covered.has(entry.id)) {
-      clusters.push({ label: entry.canonical, members: [entry.canonical] });
+    const cluster = owner.get(entry.id) ?? {};
+    const existing = clusters.get(cluster);
+    if (existing) {
+      existing.members.push(entry.canonical);
+    } else {
+      clusters.set(cluster, {
+        label: String(cluster.claim ?? entry.canonical),
+        members: [entry.canonical],
+      });
     }
   }
-  return clusters.length === 0 ? null : { clusters };
+  return { clusters: [...clusters.values()] };
 }
 
 export interface JuryGroup {
@@ -368,7 +360,7 @@ export const juryDefinition: PatternDefinition = {
       return { error: workers };
     }
     const timeout = Number(options["timeout"] ?? 180);
-    if (!(timeout > 0)) {
+    if (!isValidTimeout(timeout)) {
       return { error: "--timeout must be positive seconds" };
     }
     const rostered = resolveRoster(options, workers);
@@ -534,10 +526,6 @@ export const juryDefinition: PatternDefinition = {
     }
     if (typeof decision["mergeFallback"] === "string") {
       lines.push(`merged   fallback: unmerged tally stands`);
-    }
-    const failures = decision["failures"] as { class: string; workerId: string }[] | undefined;
-    if ((failures?.length ?? 0) > 0) {
-      lines.push(`failures ${JSON.stringify(failures)}`);
     }
     for (const risk of (decision["residualRisks"] ?? []) as {
       claimId: string;

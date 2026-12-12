@@ -7,6 +7,9 @@
  * tier 2 work.
  */
 
+// Exclude the suffix of a list, fraction or exponent.
+const GROUPED_INTEGER = /(?<![\d.]|\d,|\d\.?e[+-]?)\d{1,3}(?:,\d{3})+(?!,?\d)/g;
+
 /** Canonicalize claim text: NFC, whitespace, casing, number formats. */
 export function canonicalize(text: string): string {
   return text
@@ -15,7 +18,8 @@ export function canonicalize(text: string): string {
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase()
-    .replace(/(\d),(\d)/g, "$1$2")
+    .normalize("NFC")
+    .replace(GROUPED_INTEGER, (number) => number.replaceAll(",", ""))
     .replace(/(^|\s)(\d+)\.0+(?=\s|$)/g, "$1$2");
 }
 
@@ -67,7 +71,40 @@ function medianOf(sorted: readonly number[]): number {
   if (sorted.length % 2 === 1) {
     return sorted[mid] as number;
   }
-  return ((sorted[mid - 1] as number) + (sorted[mid] as number)) / 2;
+  return midpoint(sorted[mid - 1] as number, sorted[mid] as number);
+}
+
+function midpoint(left: number, right: number): number {
+  const sum = left + right;
+  return Number.isFinite(sum) ? sum / 2 : left / 2 + right / 2;
+}
+
+// Every finite binary64 number is an integer multiple of Number.MIN_VALUE.
+// Decode that integer so products and cancellation are exact at both extremes.
+function units(value: number, view: DataView): bigint {
+  view.setFloat64(0, Math.abs(value));
+  const bits = view.getBigUint64(0);
+  const exponent = bits >> 52n;
+  const implicitBit = 1n << 52n;
+  const fraction = bits & (implicitBit - 1n);
+  const magnitude = exponent === 0n ? fraction : (implicitBit | fraction) << (exponent - 1n);
+  return value < 0 ? -magnitude : magnitude;
+}
+
+// The quotient is still in units of Number.MIN_VALUE. Keep 53 significant
+// bits for normal numbers and round once to nearest, breaking ties to even.
+function roundedMean(sum: bigint, weights: bigint): number {
+  const magnitude = sum < 0n ? -sum : sum;
+  const width = (magnitude / weights).toString(2).length;
+  const shift = Math.max(0, width - 53);
+  const divisor = weights << BigInt(shift);
+  let significand = magnitude / divisor;
+  const twiceRemainder = 2n * (magnitude % divisor);
+  if (twiceRemainder > divisor || (twiceRemainder === divisor && significand % 2n === 1n)) {
+    significand += 1n;
+  }
+  const result = Number(significand) * 2 ** (shift - 1074);
+  return sum < 0n ? -result : result;
 }
 
 /**
@@ -84,23 +121,17 @@ export function aggregate(
     throw new Error("aggregate requires at least one vote");
   }
   if (method === "plurality") {
-    const counts = new Map<string, { count: number; order: number }>();
-    votes.forEach((vote, index) => {
-      const entry = counts.get(vote.value);
-      if (entry === undefined) {
-        counts.set(vote.value, { count: 1, order: index });
-      } else {
-        entry.count += 1;
-      }
-    });
+    const counts = new Map<string, number>();
+    for (const { value } of votes) {
+      counts.set(value, (counts.get(value) ?? 0) + 1);
+    }
     let winner = "";
-    let best = -1;
-    let bestOrder = votes.length;
-    for (const [value, entry] of counts) {
-      if (entry.count > best || (entry.count === best && entry.order < bestOrder)) {
+    let best = 0;
+    // Map visits each value in first-seen order, including after count updates.
+    for (const [value, count] of counts) {
+      if (count > best) {
         winner = value;
-        best = entry.count;
-        bestOrder = entry.order;
+        best = count;
       }
     }
     return { detail: { votes: votes.length, winnerVotes: best }, method, value: winner };
@@ -124,16 +155,24 @@ export function aggregate(
     const sorted = numeric.map((v) => v.value).sort((a, b) => a - b);
     return { detail: { votes: votes.length }, method, value: medianOf(sorted) };
   }
+  const view = new DataView(new ArrayBuffer(8));
+  let weightedSum = 0n;
+  let weights = 0n;
   let weightSum = 0;
-  let weightedSum = 0;
-  for (const vote of numeric) {
-    weightSum += vote.confidence;
-    weightedSum += vote.confidence * vote.value;
+  for (const { value, confidence } of numeric) {
+    const weight = units(confidence, view);
+    weightedSum += units(value, view) * weight;
+    weights += weight;
+    weightSum += confidence;
   }
-  if (weightSum === 0) {
+  if (weights === 0n) {
     throw new Error("aggregate weighted requires non-zero total confidence");
   }
-  return { detail: { votes: votes.length, weightSum }, method, value: weightedSum / weightSum };
+  return {
+    detail: { votes: votes.length, weightSum },
+    method,
+    value: roundedMean(weightedSum, weights),
+  };
 }
 
 /**
@@ -160,6 +199,60 @@ export interface DrDocument {
 export interface DrCitations {
   readonly documents?: readonly DrDocument[];
   readonly unfetched?: readonly { readonly reason?: string; readonly url?: string }[];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** Both the evidence command and panel snapshots accept raw or wrapped exports. */
+export function parseCitationsExport(text: string): DrCitations {
+  const root: unknown = JSON.parse(text);
+  const citations =
+    isRecord(root) && isRecord(root.data) && "citations" in root.data ? root.data.citations : root;
+  if (!isRecord(citations) || !Array.isArray(citations.documents)) {
+    throw new Error("evidence requires a citations export with a documents array");
+  }
+  const documents = citations.documents.map((doc: unknown, index: number): DrDocument => {
+    const path = `documents[${index}]`;
+    if (!isRecord(doc) || !Array.isArray(doc.citedBy)) {
+      throw new Error(`${path}.citedBy must be an array`);
+    }
+    const citedBy = doc.citedBy.map((entry: unknown, i: number): DrCitedBy => {
+      if (
+        !isRecord(entry) ||
+        typeof entry.claimId !== "string" ||
+        typeof entry.statement !== "string" ||
+        typeof entry.claimStatus !== "string" ||
+        typeof entry.locator !== "string" ||
+        typeof entry.verdict !== "string"
+      ) {
+        throw new Error(
+          `${path}.citedBy[${i}] requires string claimId, statement, claimStatus, locator and verdict`,
+        );
+      }
+      const { claimId, statement, claimStatus, locator, verdict } = entry;
+      return { claimId, statement, claimStatus, locator, verdict };
+    });
+    const url = (isRecord(doc.fetch) ? doc.fetch.finalUrl : undefined) ?? doc.normalized ?? doc.url;
+    if (url !== undefined && typeof url !== "string")
+      throw new Error(`${path} requires a string URL`);
+    return { citedBy, url };
+  });
+  const unfetched = citations.unfetched ?? [];
+  if (!Array.isArray(unfetched)) throw new Error("unfetched must be an array");
+  return {
+    documents,
+    unfetched: unfetched.map((entry: unknown, i: number) => {
+      if (
+        !isRecord(entry) ||
+        (entry.url !== undefined && typeof entry.url !== "string") ||
+        (entry.reason !== undefined && typeof entry.reason !== "string")
+      )
+        throw new Error(`unfetched[${i}] must be an object with optional string url and reason`);
+      return { url: entry.url, reason: entry.reason };
+    }),
+  };
 }
 
 export interface SuppliedEvidence {
@@ -202,11 +295,7 @@ export function evidenceFromCitations(input: DrCitations): SuppliedEvidence[] {
   };
   for (const doc of input.documents) {
     const url = doc.fetch?.finalUrl ?? doc.normalized ?? doc.url ?? "";
-    const citedBy = Array.isArray(doc.citedBy) ? doc.citedBy : [];
-    for (const cited of citedBy) {
-      if (typeof cited.claimId !== "string" || typeof cited.statement !== "string") {
-        continue;
-      }
+    for (const cited of doc.citedBy) {
       const entry = entryFor(cited);
       if (DR_EXCLUDED_STATUSES.has(cited.claimStatus)) {
         entry.excluded.push({

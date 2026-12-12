@@ -40,8 +40,10 @@ With `--merge`, after the generate wave completes fusion issues one
 blind merge job (`verify:w-merge`): it sees the distinct canonical
 answers with their anonymized record ids (`w1:C1`, ...) and clusters
 paraphrases by meaning, citing those record ids in its cluster
-dependencies. The tally then runs over clusters; the record keeps
-pre-merge groups and the mapping. Cluster dependencies must partition
+dependencies. The tally then runs over clusters. If clusters tie, the one containing
+the earliest issued juror among the tied clusters wins. Reordering the
+merge claims or their dependencies cannot change the winner. The record
+keeps pre-merge groups and the mapping. Cluster dependencies must partition
 all listed answer IDs exactly once. Invalid or incomplete mappings return
 E201 and keep the merge job pending. Only a reported merge failure falls
 back to the unmerged tally.

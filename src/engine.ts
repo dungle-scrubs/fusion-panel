@@ -20,6 +20,7 @@ import {
   type EngineError,
   type FusionEvent,
   isLegalTransition,
+  isValidTimeout,
   JOB_ID_PATTERN,
   makeEvent,
   PROVENANCE_LIMITS,
@@ -155,7 +156,7 @@ function checkWaveJobs(jobs: readonly Job[]): void {
     if (job.prompt.trim().length === 0) {
       throw new Error(`job ${job.jobId} requires a non-empty prompt`);
     }
-    if (!(job.timeoutSec > 0)) {
+    if (!isValidTimeout(job.timeoutSec)) {
       throw new Error(`job ${job.jobId} requires a positive timeoutSec`);
     }
   }

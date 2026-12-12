@@ -9,6 +9,7 @@ import {
   ROSTER_OPTION,
   resolveRoster,
 } from "./pattern";
+import { isValidTimeout } from "./run";
 
 export const GONOGO_MIN_REVIEWERS = 2;
 export const GONOGO_DEFAULT_REVIEWERS = 3;
@@ -92,7 +93,7 @@ export function gonogoFuse(accepted: readonly AcceptedClaim[]): FusedOutput & {
       decision: verdict,
       diversity: diversityCounts(accepted.map((a) => a.claim)),
       pattern: "gonogo",
-      positions: positions.map((p) => ({ ...p, workerId: p.workerId })),
+      positions,
       rejectedOptions: [],
       residualRisks: [],
       reviewers: positions.length,
@@ -119,7 +120,7 @@ export const gonogoDefinition: PatternDefinition = {
       return { error: `--reviewers must be an integer >= ${GONOGO_MIN_REVIEWERS}` };
     }
     const timeout = Number(options["timeout"] ?? 300);
-    if (!(timeout > 0)) {
+    if (!isValidTimeout(timeout)) {
       return { error: "--timeout must be positive seconds" };
     }
     const rostered = resolveRoster(options, reviewers);

@@ -93,8 +93,61 @@ describe("shortlistFuse", () => {
     expect(shortlist).toHaveLength(1);
     const dropped = result.decision["dropped"] as { canonical: string; reason: string }[];
     expect(dropped).toEqual([
-      { canonical: "option b", reason: "dropped (abstain majority)", tally: expect.anything() },
+      { canonical: "option b", reason: "dropped (no accept majority)", tally: expect.anything() },
     ]);
+  });
+
+  it("a split vote is not a majority: dropped (no accept majority)", () => {
+    const result = shortlistFuse([
+      optionA,
+      verdict("w-judge-1", "w-prop-1:C1", "accept"),
+      verdict("w-judge-2", "w-prop-1:C1", "abstain"),
+    ]);
+    expect(result.decision["shortlist"]).toEqual([]);
+    expect(result.decision["decision"]).toBeNull();
+    expect((result.decision["dropped"] as { reason: string }[])[0]?.reason).toBe(
+      "dropped (no accept majority)",
+    );
+  });
+
+  it("an abstain plurality without a strict majority is never labelled a majority", () => {
+    const result = shortlistFuse([
+      optionA,
+      verdict("w-judge-1", "w-prop-1:C1", "accept"),
+      verdict("w-judge-2", "w-prop-1:C1", "abstain"),
+      verdict("w-judge-3", "w-prop-1:C1", "abstain"),
+      verdict("w-judge-4", "w-prop-1:C1", "escalate"),
+    ]);
+    const tally = (result.decision["dropped"] as { reason: string; tally: unknown }[])[0];
+    expect(tally?.reason).toBe("dropped (no accept majority)");
+  });
+
+  it("an actual abstain majority keeps the abstain-majority reason", () => {
+    const result = shortlistFuse([
+      optionA,
+      verdict("w-judge-1", "w-prop-1:C1", "abstain"),
+      verdict("w-judge-2", "w-prop-1:C1", "abstain"),
+    ]);
+    const tally = (result.decision["dropped"] as { reason: string }[])[0];
+    expect(tally?.reason).toBe("dropped (abstain majority)");
+  });
+
+  it("an actual accept majority advances and keeps its rank", () => {
+    const result = shortlistFuse([
+      optionA,
+      optionB,
+      verdict("w-judge-1", "w-prop-1:C1", "accept"),
+      verdict("w-judge-2", "w-prop-1:C1", "accept"),
+      verdict("w-judge-3", "w-prop-1:C1", "accept"),
+      verdict("w-judge-1", "w-prop-2:C1", "accept"),
+      verdict("w-judge-2", "w-prop-2:C1", "abstain"),
+    ]);
+    const shortlist = result.decision["shortlist"] as { canonical: string }[];
+    expect(shortlist.map((s) => s.canonical)).toEqual(["option a"]);
+    expect(result.decision["decision"]).toBe("option a");
+    expect((result.decision["dropped"] as { reason: string }[])[0]?.reason).toBe(
+      "dropped (no accept majority)",
+    );
   });
 
   it("merges duplicate options across proposers and folds their verdicts", () => {

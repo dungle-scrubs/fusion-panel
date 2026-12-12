@@ -249,3 +249,92 @@ describe("evidenceFromCitations", () => {
     expect(() => evidenceFromCitations({})).toThrow("documents array");
   });
 });
+
+describe("numeric boundaries", () => {
+  it("preserves lists and removes only complete thousands separators", () => {
+    for (const text of ["1,2", "1,2,3", "1,2,300", "1,00,000", "1,000,2"]) {
+      expect(canonicalize(text)).toBe(text);
+    }
+    expect(canonicalize("1,234,567.00 items")).toBe("1234567 items");
+    expect(canonicalize("1,000, including fees")).toBe("1000, including fees");
+    expect(canonicalize("cost,1,000")).toBe("cost,1000");
+    expect(canonicalize(canonicalize("0,0,0"))).toBe(canonicalize("0,0,0"));
+  });
+
+  it("does not treat a fraction or exponent as the start of a thousands group", () => {
+    for (const text of ["1.25,300, north", ".25,300", "1e2,300", "1.2e-5,300", "2e+4,300"]) {
+      expect(canonicalize(text)).toBe(text);
+    }
+  });
+
+  it.each(["median", "weighted"] as const)("keeps %s within the finite vote range", (method) => {
+    for (const x of [Number.MIN_VALUE, Number.MAX_VALUE, -1e308, 1e308]) {
+      const vote = { value: String(x), confidence: 0.5 };
+      expect(aggregate(method, [vote, vote]).value).toBe(x);
+    }
+    const result = aggregate(method, [
+      { value: "1e308", confidence: 1 },
+      { value: "1.2e308", confidence: 1 },
+    ]);
+    expect(Number(result.value) / 1e308).toBeCloseTo(1.1, 14);
+  });
+
+  it("keeps opposite extremes finite and ignores zero weight", () => {
+    const result = aggregate("weighted", [
+      { value: "1e308", confidence: 1 },
+      { value: "-1e308", confidence: 1 },
+      { value: "1", confidence: 0 },
+    ]);
+    expect(result.value).toBe(0);
+  });
+
+  it("rounds the final weighted mean once even after cancellation", () => {
+    const vote = (value: number, confidence = 1) => ({ value: String(value), confidence });
+    const large = 1.75 * 2 ** 1023;
+    const tiny = Number.MIN_VALUE;
+    for (const votes of [
+      [vote(large, 0.5), vote(-large / 2)],
+      [vote(large), vote(large), vote(-large), vote(-large)],
+    ]) {
+      expect(aggregate("weighted", votes).value).toBe(0);
+    }
+    for (const values of [
+      [tiny, 0, tiny],
+      [tiny, tiny, 0],
+      [0, tiny, tiny],
+    ]) {
+      expect(
+        aggregate(
+          "weighted",
+          values.map((x) => vote(x)),
+        ).value,
+      ).toBe(tiny);
+    }
+  });
+
+  it("keeps a tiny confidence when the vote makes its contribution representable", () => {
+    const zero = { value: "0", confidence: 1 };
+    for (const confidence of [Number.MIN_VALUE, 3 * Number.MIN_VALUE]) {
+      const large = { value: "1e308", confidence };
+      const expected = (1e308 * confidence) / 2;
+      for (const votes of [
+        [zero, zero, large],
+        [large, zero, zero],
+      ]) {
+        expect(aggregate("weighted", votes).value).toBe(expected);
+      }
+    }
+  });
+
+  it("rounds an equal-weight midpoint once, in either order", () => {
+    const tiny = Number.MIN_VALUE;
+    for (const [left, right, confidence, expected] of [
+      [tiny, 0, 1, 0],
+      [tiny, 2 * tiny, 0.5, 2 * tiny],
+    ] as const) {
+      const votes = [left, right].map((value) => ({ value: String(value), confidence }));
+      expect(aggregate("weighted", votes).value).toBe(expected);
+      expect(aggregate("weighted", votes.reverse()).value).toBe(expected);
+    }
+  });
+});

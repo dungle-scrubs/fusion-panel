@@ -703,6 +703,9 @@ describe("negative cases", () => {
       failures: [{ class: "provider-unavailable", workerId: "w1" }],
       survivors: 1,
     });
+    const { out } = fusionText(["status", "--run", runId]);
+    expect(out.match(/^failures +/gm)).toHaveLength(1);
+    expect(out).toContain("provider-unavailable");
   });
 
   it("abort records a failed terminal decision with the reason and keeps events", () => {
@@ -1415,6 +1418,102 @@ describe("tier-1 envelopes", () => {
     expect(verdicts?.map((v) => [v.claim_id, v.valid])).toEqual([
       ["C1", false],
       ["C2", true],
+    ]);
+  });
+});
+
+describe("decision and input regressions", () => {
+  it("breaks a merged tie by juror order even when both lists run backwards", () => {
+    const id = startRun("jury", ["--task", "choose", "--workers", "4", "--merge"]).runId as string;
+    const answers = ["ship", "hold", "release", "wait"];
+    for (const [i, text] of [...answers.entries()].reverse()) {
+      submit(id, `generate:w${i + 1}`, ok([answerClaim(text)]));
+    }
+    const result = submit(
+      id,
+      "verify:w-merge",
+      ok([
+        answerClaim("hold", { dependencies: ["w4:C1", "w2:C1"] }),
+        answerClaim("ship", { claim_id: "C2", dependencies: ["w3:C1", "w1:C1"] }),
+      ]),
+    );
+    expect(result.body.decision).toMatchObject({
+      decision: "ship",
+      tie: true,
+      minorityReport: [{ canonical: "hold", votes: 2 }],
+    });
+    expect(fusionJson(["status", "--run", id]).body.decision).toEqual(result.body.decision);
+  });
+
+  it("shows failed reviewers alongside a completed gate in human status", () => {
+    const id = startRun("gonogo", ["--task", "ship", "--reviewers", "2"]).runId as string;
+    submit(id, "generate:w-gate-1", ok([answerClaim("ready", { requested_action: "accept" })]));
+    const result = submit(id, "generate:w-gate-2", fail("timeout"));
+    expect(result.body.decision).toMatchObject({
+      decision: "GO",
+      reviewers: 1,
+      failures: [{ class: "timeout", workerId: "w-gate-2" }],
+    });
+    const { out } = fusionText(["status", "--run", id]);
+    expect(out).toContain("timeout");
+    expect(out).toContain("w-gate-2");
+    expect(out.match(/^run +/gm)).toHaveLength(1);
+  });
+
+  it("keeps a Delphi revision pending until the worker reports new or confirms", () => {
+    const id = startRun("delphi", ["--task", "choose", "--workers", "2"]).runId as string;
+    submit(id, "generate:w1", ok([answerClaim("hold")]));
+    submit(id, "generate:w2", fail("timeout"));
+    for (const novelty of [undefined, "duplicates", "contradicts"]) {
+      const rejected = submit(id, "challenge:w1-r2", ok([answerClaim("hold", { novelty })]));
+      expect(rejected.body.errors?.[0]?.code).toBe("E201");
+    }
+    const result = submit(
+      id,
+      "challenge:w1-r2",
+      ok([answerClaim("hold", { novelty: "confirms" })]),
+    );
+    expect(result.body.decision).toMatchObject({ decision: "hold", delphi: { stabilityRate: 1 } });
+  });
+
+  it.each(["jury", "delphi", "ach", "red-blue", "gonogo", "shortlist"])(
+    "rejects nonfinite %s timeouts before registration",
+    (method) => {
+      const required =
+        method === "red-blue"
+          ? ["--burden", "enough"]
+          : method === "shortlist"
+            ? ["--rubric", "clear"]
+            : [];
+      const result = fusionJson([method, "--task", "choose", "--timeout", "Infinity", ...required]);
+      expect(result.body.errors?.[0]?.code).toBe("E102");
+      expect(result.body.runId).toBeUndefined();
+    },
+  );
+
+  it("reports the physical JSONL line after a blank line", () => {
+    const result = fusionJson(["validate"], `${JSON.stringify(answerClaim("ok"))}\n\n{`);
+    expect(result.body.errors).toEqual([{ code: "E104", detail: "line 3: not valid JSON" }]);
+  });
+
+  it("identifies malformed nested citations instead of silently discarding them", () => {
+    for (const documents of [[null], [{ citedBy: [null] }], [{ citedBy: [{}] }]]) {
+      const result = fusionJson(["evidence"], JSON.stringify({ documents }));
+      expect(result.body.errors?.[0]?.detail).toContain("documents[0]");
+    }
+  });
+
+  it("records both command events for the caller guide", () => {
+    const result = fusionText(["skill"]);
+    expect(result.code).toBe(0);
+    expect(result.out).toContain("caller-reported");
+    const records = readFileSync(join(root, ".fusion", "commands.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(records.map((r) => [r.command, r.event])).toEqual([
+      ["skill", "start"],
+      ["skill", "end"],
     ]);
   });
 });
